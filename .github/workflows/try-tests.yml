@@ -44,38 +44,9 @@ jobs:
         with:
           version: 2026.12.16
           cache: false
+      - name: Put mise where its installer does, outside its own folder
+        run: sudo install -m 755 "$(command -v mise)" /usr/local/bin/mise && /usr/local/bin/mise --version
       - run: mise run setup
       - run: mise run test
       - if: always()
         run: df -h / && git status --short | head
-
-  before:
-    strategy:
-      fail-fast: false
-      matrix:
-        time: [1, 2, 3]
-    name: older main, without the fix, ${{ matrix.time }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: fix/code-indentation
-          persist-credentials: false
-          fetch-depth: 0
-      - run: git checkout -q "$FIX~1" && git log -1 --format='testing %H %s'
-      - name: Make room
-        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - run: scripts/bootstrap.sh --build
-      - name: Get what runs the tests
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" \
-            https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-gnu.tar.gz
-          echo "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31  $RUNNER_TEMP/nextest.tar.gz" | sha256sum -c
-          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C ~/.cargo/bin
-          scripts/packages.sh
-          scripts/zig.sh > /dev/null || scripts/zig.sh --install
-      - run: ./dev test
