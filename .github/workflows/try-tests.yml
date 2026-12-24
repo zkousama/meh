@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fix: ['with the fix', 'without the fix']
-        time: [1, 2]
-    name: newest main, ${{ matrix.fix }}, ${{ matrix.time }}
+        fix: ['without the fix']
+        busy: [0, 4, 8, 16]
+    name: one test 200 times, ${{ matrix.fix }}, ${{ matrix.busy }} busy loops
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -47,6 +47,11 @@ jobs:
       - name: Put mise where its installer does, outside its own folder
         run: sudo install -m 755 "$(command -v mise)" /usr/local/bin/mise && /usr/local/bin/mise --version
       - run: mise run setup
-      - run: mise run test
+      - run: mise x -- scripts/agents-for-tests.sh
+      - run: mise x -- cargo nextest run --locked --workspace --all-targets --no-run
+      - name: Run the one test over and over
+        run: |
+          for i in $(seq 1 ${{ matrix.busy }}); do (while :; do :; done) & done
+          mise x -- cargo nextest run --locked --workspace --all-targets --run-ignored all --no-fail-fast --stress-count 200 -E 'test(=harness::moved::a_thread_from_your_own_folder_goes_on_in_mehs)'
       - if: always()
         run: df -h / && git status --short | head
