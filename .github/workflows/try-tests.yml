@@ -11,23 +11,59 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_PROFILE_DEV_DEBUG: none
   CHROME: /usr/bin/google-chrome
+  NEWEST: 9c708dede362d5fb683256c318d885fa410dacb6
+  FIX: 2f1cd24f540106a80b3f4a3e70df0c2736333fe0
 
 jobs:
-  test:
+  newest:
     strategy:
       fail-fast: false
       matrix:
-        what: ['./dev test --staged', './dev test']
-    name: ${{ matrix.what }}
+        fix: ['with the fix', 'without the fix']
+        time: [1, 2]
+    name: newest main, ${{ matrix.fix }}, ${{ matrix.time }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 120
+    env:
+      MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dcramer/meh
+          ref: ${{ env.NEWEST }}
+          persist-credentials: false
+          fetch-depth: 0
+      - if: matrix.fix == 'with the fix'
+        run: |
+          git fetch -q https://github.com/zkousama/meh fix/code-indentation
+          git -c user.name=test -c user.email=test@localhost cherry-pick "$FIX"
+      - run: git log -2 --format='testing %H %s' && git diff --stat "$NEWEST" HEAD
+      - name: Make room
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.16
+          cache: false
+      - run: mise run setup
+      - run: mise run test
+      - if: always()
+        run: df -h / && git status --short | head
+
+  before:
+    strategy:
+      fail-fast: false
+      matrix:
+        time: [1, 2, 3]
+    name: older main, without the fix, ${{ matrix.time }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: fix/code-indentation
           persist-credentials: false
           fetch-depth: 0
-      - run: git log -1 --format='testing %H %s' && df -h / && nproc && free -h
+      - run: git checkout -q "$FIX~1" && git log -1 --format='testing %H %s'
       - name: Make room
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,6 +78,4 @@ jobs:
           tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C ~/.cargo/bin
           scripts/packages.sh
           scripts/zig.sh > /dev/null || scripts/zig.sh --install
-      - run: ${{ matrix.what }}
-      - if: always()
-        run: df -h / && git status --short | head
+      - run: ./dev test
